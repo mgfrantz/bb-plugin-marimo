@@ -1,0 +1,17 @@
+{
+  "id": "plugin-contract",
+  "title": "Plugin contract",
+  "extractor": "typescript-public-api",
+  "comparator": "api-compatibility",
+  "renderer": "api",
+  "inputs": {
+    "entrypoints": [
+      "contract.ts"
+    ]
+  },
+  "presentation": {
+    "versionAttributes": [
+      "value"
+    ]
+  }
+}
