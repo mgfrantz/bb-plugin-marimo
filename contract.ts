@@ -67,12 +67,26 @@ export const hostContract = defineRpcContract({
       })
       .strict(),
   },
+  existingPaths: {
+    input: z
+      .object({
+        root: z.string().min(1),
+        paths: z.array(z.string().min(1)).max(100),
+      })
+      .strict(),
+    output: z
+      .object({
+        existing: z.array(z.string().min(1)),
+      })
+      .strict(),
+  },
   scanNotebooks: {
     input: z
       .object({
         root: z.string().min(1),
         maxDepth: z.number().int().min(1).max(12),
         limit: z.number().int().min(1).max(500),
+        force: z.boolean(),
       })
       .strict(),
     output: z
@@ -204,6 +218,16 @@ const notebookEntrySchema = z
   })
   .strict();
 
+export const recentNotebookSchema = z
+  .object({
+    path: z.string().min(1),
+    name: z.string().min(1),
+    mode: sessionModeSchema,
+    lastOpenedAt: z.number().int(),
+  })
+  .strict();
+export type RecentNotebook = z.infer<typeof recentNotebookSchema>;
+
 export const rpcContract = defineRpcContract({
   browse: {
     input: z.null(),
@@ -220,12 +244,26 @@ export const rpcContract = defineRpcContract({
       .object({
         hostId: z.string().min(1),
         root: z.string().min(1),
+        force: z.boolean(),
       })
       .strict(),
     output: z
       .object({
         notebooks: z.array(notebookEntrySchema),
         truncated: z.boolean(),
+      })
+      .strict(),
+  },
+  recents: {
+    input: z
+      .object({
+        hostId: z.string().min(1),
+        root: z.string().min(1),
+      })
+      .strict(),
+    output: z
+      .object({
+        notebooks: z.array(recentNotebookSchema),
       })
       .strict(),
   },
