@@ -227,7 +227,7 @@ export function MarimoBrowser({
                     }
                   >
                     <Icon
-                      name="BookOpen"
+                      name="marimo/notebook"
                       className="size-4 shrink-0 text-muted-foreground"
                     />
                     <span className="min-w-0 flex-1">
@@ -266,7 +266,7 @@ export function MarimoBrowser({
                 }
               >
                 <Icon
-                  name="RefreshCw"
+                  name="ArrowReloadHorizontal"
                   className={
                     currentScan?.status === "loading"
                       ? "size-4 animate-spin"

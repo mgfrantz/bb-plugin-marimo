@@ -10,8 +10,11 @@ dashboard presentation all come from Marimo itself.
   powered by `marimo run`.
 - An optional `.py` file opener that detects Marimo notebooks and opens them
   in the embedded editor; ordinary Python files fall back to BB's preview.
+- A **Marimo** tab in the right side panel of threads, so agent-opened
+  notebooks sit beside the conversation by default.
 - Toolbar controls for reloading the pane, restarting or stopping the server,
-  and opening the session in a new tab.
+  copying the access token for external browsers, and opening the session in
+  a new tab.
 - Native agent tools (`marimo_sessions`, `marimo_open`, `marimo_execute`,
   `marimo_stop`) plus a `bb marimo` CLI and a bundled skill. Agents can open a
   notebook in the user's pane and inspect, edit, and run cells through

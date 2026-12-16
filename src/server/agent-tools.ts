@@ -49,7 +49,7 @@ export function registerAgentTools(
         pending: "Listing Marimo sessions",
         completed: "Listed Marimo sessions",
       },
-      icon: { glyph: "BookOpen" },
+      icon: { glyph: "marimo/notebook" },
     },
     parameters: z.object({}),
     async execute(_params, ctx) {
@@ -84,7 +84,7 @@ export function registerAgentTools(
         pending: "Opening Marimo notebook",
         completed: "Opened Marimo notebook",
       },
-      icon: { glyph: "BookOpen" },
+      icon: { glyph: "marimo/notebook" },
     },
     parameters: z.object({
       path: z
@@ -130,7 +130,7 @@ export function registerAgentTools(
         pending: "Running in Marimo notebook",
         completed: "Ran in Marimo notebook",
       },
-      icon: { glyph: "BookOpen" },
+      icon: { glyph: "marimo/notebook" },
     },
     parameters: z.object({
       code: z
