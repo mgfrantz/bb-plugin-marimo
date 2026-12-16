@@ -12,7 +12,10 @@ import {
   type ExperimentalHostWorkerLease,
 } from "@get-bb/plugin-sdk/host";
 import { hostContract, hostSignals, type HostSignals } from "./contract.js";
-import { isMarimoNotebookSource } from "./src/shared/marimo.js";
+import {
+  createMarimoNotebookDetector,
+  type MarimoNotebookDetector,
+} from "./src/shared/marimo.js";
 import {
   loopbackOrigin,
   tunnelHostname,
@@ -24,8 +27,10 @@ const READY_POLL_MS = 250;
 const MAX_LOG_CHARS = 12_000;
 const TAIL_LOG_CHARS = 2_000;
 const MAX_SCAN_FILES = 5_000;
-const NOTEBOOK_HEAD_BYTES = 128 * 1024;
-const CLASSIFY_HEAD_BYTES = 512 * 1024;
+const DETECT_CHUNK_BYTES = 64 * 1024;
+const DETECTION_CACHE_LIMIT = 20_000;
+const SCAN_CACHE_LIMIT = 64;
+const SCAN_CACHE_TTL_MS = 60_000;
 const PAIR_OUTPUT_LIMIT = 200_000;
 
 const SKIP_SCAN_DIRS = new Set([
@@ -367,14 +372,90 @@ async function statTarget(targetPath: string): Promise<{
   }
 }
 
-async function readHead(filePath: string, maxBytes: number): Promise<string> {
+interface DetectionCacheEntry {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly isMarimo: boolean;
+}
+
+interface ScanResult {
+  readonly notebooks: Array<{ path: string; name: string }>;
+  readonly truncated: boolean;
+}
+
+const detectionCache = new Map<string, DetectionCacheEntry>();
+const scanCache = new Map<string, { at: number; result: ScanResult }>();
+
+function cacheDetection(filePath: string, entry: DetectionCacheEntry): void {
+  if (detectionCache.size >= DETECTION_CACHE_LIMIT) detectionCache.clear();
+  detectionCache.set(filePath, entry);
+}
+
+async function detectNotebookFile(filePath: string): Promise<boolean> {
+  const info = await fs.stat(filePath);
+  if (!info.isFile()) return false;
+  const cached = detectionCache.get(filePath);
+  if (
+    cached !== undefined &&
+    cached.mtimeMs === info.mtimeMs &&
+    cached.size === info.size
+  ) {
+    return cached.isMarimo;
+  }
+
   const handle = await fs.open(filePath, "r");
+  let isMarimo = false;
   try {
-    const buffer = Buffer.alloc(maxBytes);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).toString("utf8");
+    const detector: MarimoNotebookDetector = createMarimoNotebookDetector();
+    const decoder = new TextDecoder("utf-8");
+    const buffer = Buffer.alloc(DETECT_CHUNK_BYTES);
+    let offset = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        buffer.length,
+        offset,
+      );
+      if (bytesRead === 0) {
+        detector.push(decoder.decode());
+        isMarimo = detector.matched();
+        break;
+      }
+      offset += bytesRead;
+      if (
+        detector.push(
+          decoder.decode(buffer.subarray(0, bytesRead), { stream: true }),
+        )
+      ) {
+        isMarimo = true;
+        break;
+      }
+    }
   } finally {
     await handle.close().catch(() => {});
+  }
+
+  cacheDetection(filePath, {
+    mtimeMs: info.mtimeMs,
+    size: info.size,
+    isMarimo,
+  });
+  return isMarimo;
+}
+
+function scanCacheKey(resolvedRoot: string, maxDepth: number, limit: number): string {
+  return `${resolvedRoot}\0${maxDepth}\0${limit}`;
+}
+
+function invalidateScanCache(root: string | null): void {
+  if (root === null) {
+    scanCache.clear();
+    return;
+  }
+  const resolved = path.resolve(root);
+  for (const key of scanCache.keys()) {
+    if (key.startsWith(`${resolved}\0`)) scanCache.delete(key);
   }
 }
 
@@ -382,11 +463,20 @@ async function scanNotebooks(
   root: string,
   maxDepth: number,
   limit: number,
-): Promise<{ notebooks: Array<{ path: string; name: string }>; truncated: boolean }> {
+  force: boolean,
+): Promise<ScanResult> {
   const resolvedRoot = path.resolve(root);
   const stat = await fs.stat(resolvedRoot);
   if (!stat.isDirectory()) {
     throw new Error(`Not a directory: ${resolvedRoot}`);
+  }
+
+  const cacheKey = scanCacheKey(resolvedRoot, maxDepth, limit);
+  if (!force) {
+    const cached = scanCache.get(cacheKey);
+    if (cached !== undefined && Date.now() - cached.at < SCAN_CACHE_TTL_MS) {
+      return cached.result;
+    }
   }
 
   const notebooks: Array<{ path: string; name: string }> = [];
@@ -422,8 +512,7 @@ async function scanNotebooks(
         return;
       }
       try {
-        const head = await readHead(entryPath, NOTEBOOK_HEAD_BYTES);
-        if (isMarimoNotebookSource(head)) {
+        if (await detectNotebookFile(entryPath)) {
           notebooks.push({
             path: path.relative(resolvedRoot, entryPath).split(path.sep).join("/"),
             name: entry.name,
@@ -436,7 +525,10 @@ async function scanNotebooks(
   }
 
   await walk(resolvedRoot, 1);
-  return { notebooks, truncated };
+  const result: ScanResult = { notebooks, truncated };
+  if (scanCache.size >= SCAN_CACHE_LIMIT) scanCache.clear();
+  scanCache.set(cacheKey, { at: Date.now(), result });
+  return result;
 }
 
 function findFreePort(): Promise<number> {
@@ -892,12 +984,11 @@ export default experimental_defineHostEntry({
         };
       }
       try {
-        const head = await readHead(absolutePath, CLASSIFY_HEAD_BYTES);
         return {
           absolutePath,
           exists: true,
           isFile: true,
-          isMarimo: isMarimoNotebookSource(head),
+          isMarimo: await detectNotebookFile(absolutePath),
           error: null,
         };
       } catch (error) {
@@ -911,8 +1002,22 @@ export default experimental_defineHostEntry({
       }
     },
 
-    scanNotebooks: async ({ root, maxDepth, limit }) =>
-      await scanNotebooks(root, maxDepth, limit),
+    existingPaths: async ({ root, paths }) => {
+      const existing: string[] = [];
+      for (const inputPath of paths) {
+        try {
+          const absolutePath = resolveInputPath(root, inputPath);
+          const stat = await fs.stat(absolutePath);
+          if (stat.isFile()) existing.push(inputPath);
+        } catch {
+          // Missing or outside the workspace: drop it.
+        }
+      }
+      return { existing };
+    },
+
+    scanNotebooks: async ({ root, maxDepth, limit, force }) =>
+      await scanNotebooks(root, maxDepth, limit, force),
 
     startSession: async (input, context) => {
       bindLifecycle(context);
@@ -922,6 +1027,7 @@ export default experimental_defineHostEntry({
       }
       const absolutePath = path.resolve(input.path);
       const target = await statTarget(absolutePath);
+      invalidateScanCache(input.root);
       if (input.mode === "run") {
         if (!target.exists || !target.isFile) {
           throw new Error(`Notebook not found: ${absolutePath}`);

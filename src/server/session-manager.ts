@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import * as path from "node:path";
 import {
   experimental_PluginRpcRefusal,
   type BbPluginApi,
@@ -6,10 +7,12 @@ import {
 import {
   hostContract,
   hostSignals,
+  recentNotebookSchema,
   type FileSource,
   type HostSummary,
   type OpenTarget,
   type ProjectSummary,
+  type RecentNotebook,
   type SessionInfo,
   type SessionMode,
   type TunnelIdentity,
@@ -55,6 +58,7 @@ export interface PairExecution {
 }
 
 const SESSIONS_CHANGED = "marimo:sessions";
+const RECENTS_LIMIT = 20;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -63,6 +67,14 @@ function message(error: unknown): string {
 function baseName(filePath: string): string {
   const parts = filePath.split(/[\\/]+/).filter((part) => part !== "");
   return parts.length === 0 ? filePath : parts[parts.length - 1]!;
+}
+
+function relativeToRoot(root: string, absolutePath: string): string | null {
+  const relative = path.relative(path.resolve(root), path.resolve(absolutePath));
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    return null;
+  }
+  return relative.split(path.sep).join("/");
 }
 
 class TunnelExposureError extends Error {
@@ -257,6 +269,7 @@ export class MarimoSessionManager {
   async scan(
     hostId: string,
     root: string,
+    force: boolean,
   ): Promise<{
     notebooks: Array<{ path: string; name: string }>;
     truncated: boolean;
@@ -264,12 +277,97 @@ export class MarimoSessionManager {
     try {
       return await this.hostClient.call(
         "scanNotebooks",
-        { root, maxDepth: 6, limit: 200 },
+        { root, maxDepth: 6, limit: 200, force },
         { hostId, timeoutMs: 45_000 },
       );
     } catch (error) {
       throw refusal(error, hostId);
     }
+  }
+
+  private recentsKey(hostId: string, root: string): string {
+    return `recents:${hostId}:${root}`;
+  }
+
+  private async readRecents(
+    hostId: string,
+    root: string,
+  ): Promise<RecentNotebook[]> {
+    let raw: unknown;
+    try {
+      raw = await this.bb.storage.kv.get<unknown>(
+        this.recentsKey(hostId, root),
+      );
+    } catch (error) {
+      this.bb.log.warn(`Could not read recent notebooks: ${message(error)}`);
+      return [];
+    }
+    if (raw === undefined) return [];
+    const parsed = recentNotebookSchema.array().safeParse(raw);
+    if (!parsed.success) return [];
+    return [...parsed.data].sort(
+      (left, right) => right.lastOpenedAt - left.lastOpenedAt,
+    );
+  }
+
+  private async recordRecent(
+    hostId: string,
+    root: string,
+    absolutePath: string,
+    mode: SessionMode,
+  ): Promise<void> {
+    const relative = relativeToRoot(root, absolutePath);
+    if (relative === null) return;
+    const current = await this.readRecents(hostId, root);
+    const entry: RecentNotebook = {
+      path: relative,
+      name: baseName(absolutePath),
+      mode,
+      lastOpenedAt: Date.now(),
+    };
+    const next = [
+      entry,
+      ...current.filter((candidate) => candidate.path !== relative),
+    ].slice(0, RECENTS_LIMIT);
+    try {
+      await this.bb.storage.kv.set(this.recentsKey(hostId, root), next);
+    } catch (error) {
+      this.bb.log.warn(`Could not record recent notebook: ${message(error)}`);
+    }
+  }
+
+  async recents(
+    hostId: string,
+    root: string,
+  ): Promise<{ notebooks: RecentNotebook[] }> {
+    const stored = await this.readRecents(hostId, root);
+    if (stored.length === 0) return { notebooks: [] };
+
+    let existing: Set<string>;
+    try {
+      const result = await this.hostClient.call(
+        "existingPaths",
+        { root, paths: stored.map((entry) => entry.path) },
+        { hostId, timeoutMs: 10_000 },
+      );
+      existing = new Set(result.existing);
+    } catch {
+      // Host unreachable: keep the stored list rather than hiding it.
+      return { notebooks: stored };
+    }
+
+    const notebooks = stored.filter((entry) => existing.has(entry.path));
+    if (notebooks.length !== stored.length) {
+      try {
+        await this.bb.storage.kv.set(
+          this.recentsKey(hostId, root),
+          notebooks,
+        );
+      } catch (error) {
+        this.bb.log.warn(`Could not prune recent notebooks: ${message(error)}`);
+      }
+    }
+    return { notebooks };
   }
 
   async classify(
@@ -334,15 +432,27 @@ export class MarimoSessionManager {
     }
 
     const key = `${resolved.hostId}\0${absolutePath}\0${mode}`;
+    const finish = async (info: SessionInfo): Promise<SessionInfo> => {
+      if (resolved.root !== null) {
+        await this.recordRecent(
+          resolved.hostId,
+          resolved.root,
+          info.path,
+          info.mode,
+        );
+      }
+      return info;
+    };
+
     const existingId = this.keyToId.get(key);
     if (existingId !== undefined) {
       const existing = this.sessions.get(existingId);
-      if (existing !== undefined) return this.toInfo(existing);
+      if (existing !== undefined) return await finish(this.toInfo(existing));
       this.keyToId.delete(key);
     }
 
     const pending = this.inflight.get(key);
-    if (pending !== undefined) return await pending;
+    if (pending !== undefined) return await finish(await pending);
 
     const start = this.startSession({
       hostId: resolved.hostId,
@@ -354,7 +464,7 @@ export class MarimoSessionManager {
     });
     this.inflight.set(key, start);
     try {
-      return await start;
+      return await finish(await start);
     } finally {
       this.inflight.delete(key);
     }

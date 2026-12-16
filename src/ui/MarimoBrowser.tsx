@@ -3,6 +3,7 @@ import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type {
   HostSummary,
   ProjectSummary,
+  RecentNotebook,
   rpcContract,
   SessionInfo,
   SessionMode,
@@ -67,6 +68,7 @@ export function MarimoBrowser({
   const [error, setError] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
   const [scans, setScans] = useState<Record<string, ScanState>>({});
+  const [recents, setRecents] = useState<Record<string, RecentNotebook[]>>({});
   const [newName, setNewName] = useState("");
   const [manualHostId, setManualHostId] = useState("");
   const [manualPath, setManualPath] = useState("");
@@ -157,7 +159,7 @@ export function MarimoBrowser({
         };
       });
       try {
-        const result = await rpc.call("scan", { hostId, root });
+        const result = await rpc.call("scan", { hostId, root, force });
         setScans((current) => ({
           ...current,
           [key]: {
@@ -192,7 +194,33 @@ export function MarimoBrowser({
     );
   }, [selected, scans, scan]);
 
+  const loadRecents = useCallback(
+    async (hostId: string, root: string) => {
+      const key = sourceKey(hostId, root);
+      try {
+        const result = await rpc.call("recents", { hostId, root });
+        setRecents((current) => ({ ...current, [key]: result.notebooks }));
+      } catch {
+        // Recents are best-effort; keep whatever is already shown.
+      }
+    },
+    [rpc],
+  );
+
+  useEffect(() => {
+    if (selected === null) return;
+    void loadRecents(selected.source.hostId, selected.source.path);
+  }, [selected, sessions, loadRecents]);
+
   const currentScan = selected === null ? undefined : scans[selected.key];
+  const currentRecents = selected === null ? [] : (recents[selected.key] ?? []);
+  const workspaceNotebooks = useMemo(() => {
+    if (currentScan?.status !== "ready") return [];
+    const recentPaths = new Set(currentRecents.map((entry) => entry.path));
+    return currentScan.notebooks.filter(
+      (notebook) => !recentPaths.has(notebook.path),
+    );
+  }, [currentScan, currentRecents]);
 
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
@@ -341,6 +369,49 @@ export function MarimoBrowser({
                 </form>
               )}
 
+              {currentRecents.length === 0 ? null : (
+                <div className="mt-3">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Recent
+                  </h3>
+                  <ul className="mt-1.5 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+                    {currentRecents.map((notebook) => (
+                      <li key={notebook.path}>
+                        <button
+                          type="button"
+                          className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-state-hover"
+                          onClick={() => {
+                            if (selected === null) return;
+                            onOpenPath({
+                              hostId: selected.source.hostId,
+                              root: selected.source.path,
+                              path: notebook.path,
+                              mode: notebook.mode,
+                            });
+                          }}
+                        >
+                          <Icon
+                            name="marimo/notebook"
+                            className="size-4 shrink-0 text-muted-foreground"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">
+                              {notebook.name}
+                            </span>
+                            <span className="block truncate font-mono text-xs text-muted-foreground">
+                              {notebook.path}
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                            {notebook.mode === "edit" ? "Edit" : "App"}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="mt-3">
                 {currentScan === undefined ||
                 currentScan.status === "loading" ? (
@@ -349,13 +420,16 @@ export function MarimoBrowser({
                   <p role="alert" className="text-sm text-destructive">
                     {currentScan.error ?? "Scan failed."}
                   </p>
-                ) : currentScan.notebooks.length === 0 ? (
-                  <EmptyState>
-                    No Marimo notebooks found in this folder. Create one above.
-                  </EmptyState>
+                ) : workspaceNotebooks.length === 0 ? (
+                  currentRecents.length === 0 ? (
+                    <EmptyState>
+                      No Marimo notebooks found in this folder. Create one
+                      above.
+                    </EmptyState>
+                  ) : null
                 ) : (
                   <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-                    {currentScan.notebooks.map((notebook) => (
+                    {workspaceNotebooks.map((notebook) => (
                       <li key={notebook.path}>
                         <button
                           type="button"

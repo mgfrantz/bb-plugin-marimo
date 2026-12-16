@@ -6,9 +6,11 @@ and workspace context; Marimo owns the editor, kernel, and presentation layer.
 ## What it adds
 
 - A **Marimo** page in the left sidebar (`app.slots.navPanel`). It lists
-  Marimo notebooks found in project folders, supports opening any absolute
-  path on an enrolled machine, creates new notebooks, and embeds the running
-  Marimo server in an iframe.
+  Marimo notebooks found in project folders, remembers recently opened
+  notebooks per workspace (BB storage, pruned when files disappear), caches
+  workspace scans so reopening the pane is instant until **Refresh**, supports
+  opening any absolute path on an enrolled machine, creates new notebooks, and
+  embeds the running Marimo server in an iframe.
 - A **Marimo** tab in a thread's right side panel (`experimental_tab`).
   Agent open requests and the side-panel launcher open notebooks there by
   default, keeping the conversation visible on the left. The tab also lists

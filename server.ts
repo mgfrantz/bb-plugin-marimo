@@ -98,7 +98,9 @@ export default async function plugin(bb: BbPluginApi) {
 
   bb.rpc.register(rpcContract, {
     browse: async () => await manager.browse(),
-    scan: async ({ hostId, root }) => await manager.scan(hostId, root),
+    scan: async ({ hostId, root, force }) =>
+      await manager.scan(hostId, root, force),
+    recents: async ({ hostId, root }) => await manager.recents(hostId, root),
     classify: async ({ path, source }) =>
       await manager.classify(path, source),
     open: async ({ target, mode }) => await manager.open(target, mode),
