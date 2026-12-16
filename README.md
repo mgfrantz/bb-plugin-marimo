@@ -9,6 +9,10 @@ and workspace context; Marimo owns the editor, kernel, and presentation layer.
   Marimo notebooks found in project folders, supports opening any absolute
   path on an enrolled machine, creates new notebooks, and embeds the running
   Marimo server in an iframe.
+- A **Marimo** tab in a thread's right side panel (`experimental_tab`).
+  Agent open requests and the side-panel launcher open notebooks there by
+  default, keeping the conversation visible on the left. The tab also lists
+  workspace notebooks when opened without a target.
 - A **Marimo notebook** file opener for `.py` files. When a `.py` file is a
   Marimo notebook (`import marimo` + `marimo.App(...)`), it opens in the
   embedded editor; any other Python file delegates to BB's normal preview
@@ -16,7 +20,8 @@ and workspace context; Marimo owns the editor, kernel, and presentation layer.
   use **Open with → Marimo notebook** from a file link.
 - **Edit** and **App** modes. Edit runs `marimo edit`; App runs `marimo run`
   for the read-only dashboard presentation.
-- Toolbar controls for reloading the pane, restarting the server, opening the
+- Toolbar controls for reloading the pane, restarting the server, copying the
+  access token (for opening the notebook in an external browser), opening the
   session in a new tab, and stopping the server.
 
 ## Agent collaboration
@@ -32,8 +37,9 @@ so the user and the agent can work on the same notebook kernel.
 | `marimo_stop` | `bb marimo stop --session <id> \| --path <path>` | Stop a live notebook server. |
 
 - `marimo_open` and `bb marimo open` publish a `marimo:open-request` realtime
-  signal. The plugin's app overlay navigates the matching thread's client to
-  the Marimo pane with that notebook.
+  signal. The matching thread's client opens the notebook in its right side
+  panel tab; the plugin page updates in place when the Marimo sidebar page is
+  active.
 - `marimo_execute` runs `marimo pair execute` on the notebook's machine using
   the session's private token through `MARIMO_TOKEN` (never process arguments).
   It waits briefly for the user's pane to connect, then returns stdout/stderr

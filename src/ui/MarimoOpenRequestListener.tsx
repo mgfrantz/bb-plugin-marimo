@@ -4,32 +4,7 @@ import {
   useBbNavigate,
   useRealtime,
 } from "@get-bb/plugin-sdk/app";
-
-interface OpenRequest {
-  threadId: string;
-  hostId: string;
-  path: string;
-  mode: "edit" | "run";
-}
-
-function parseOpenRequest(payload: unknown): OpenRequest | null {
-  if (payload === null || typeof payload !== "object") return null;
-  const value = payload as Record<string, unknown>;
-  if (
-    typeof value.threadId !== "string" ||
-    typeof value.hostId !== "string" ||
-    typeof value.path !== "string" ||
-    (value.mode !== "edit" && value.mode !== "run")
-  ) {
-    return null;
-  }
-  return {
-    threadId: value.threadId,
-    hostId: value.hostId,
-    path: value.path,
-    mode: value.mode,
-  };
-}
+import { parseOpenRequest } from "./notebook-tab.js";
 
 export function MarimoOpenRequestListener() {
   const context = useBbContext();
@@ -41,16 +16,15 @@ export function MarimoOpenRequestListener() {
     const request = parseOpenRequest(payload);
     if (request === null) return;
     const { context: current, navigate: go } = stateRef.current;
-    const sameThread =
-      current.threadId !== null && current.threadId === request.threadId;
     const onMarimoPanel =
       current.experimental_pluginPanel?.pluginId === "marimo";
-    if (!sameThread && !onMarimoPanel) return;
+    if (!onMarimoPanel) return;
     const params = new URLSearchParams({
       host: request.hostId,
       path: request.path,
       mode: request.mode,
     });
+    if (request.root !== null) params.set("root", request.root);
     go.toPluginPanel("marimo", {
       experimental_search: params.toString(),
     });

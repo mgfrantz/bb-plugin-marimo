@@ -243,6 +243,7 @@ export class MarimoAgentService {
       threadId,
       sessionId: session.id,
       hostId: session.hostId,
+      root: session.root,
       path: session.path,
       mode: session.mode,
     });

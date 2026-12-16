@@ -3,41 +3,27 @@ import {
   type ExperimentalHostSignals,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import {
+  fileSourceSchema,
+  openTargetSchema,
+  sessionModeSchema,
+  type FileSource,
+  type OpenTarget,
+  type SessionMode,
+} from "./src/shared/open-target.js";
 
-export const sessionModeSchema = z.enum(["edit", "run"]);
-export type SessionMode = z.infer<typeof sessionModeSchema>;
-
-export const fileSourceSchema = z.object({
-  kind: z.enum(["host", "thread-storage", "workspace"]),
-  threadId: z.string().nullable(),
-  environmentId: z.string().nullable(),
-  projectId: z.string().nullable(),
-  experimental_hostId: z.string().optional(),
-});
-export type FileSource = z.infer<typeof fileSourceSchema>;
-
-export const pathTargetSchema = z
-  .object({
-    kind: z.literal("path"),
-    hostId: z.string().min(1),
-    root: z.string().min(1).nullable(),
-    path: z.string().min(1),
-  })
-  .strict();
-
-export const fileTargetSchema = z
-  .object({
-    kind: z.literal("file"),
-    path: z.string().min(1),
-    source: fileSourceSchema,
-  })
-  .strict();
-
-export const openTargetSchema = z.discriminatedUnion("kind", [
-  pathTargetSchema,
+export {
+  fileSourceSchema,
   fileTargetSchema,
-]);
-export type OpenTarget = z.infer<typeof openTargetSchema>;
+  openTargetSchema,
+  pathTargetSchema,
+  sessionModeSchema,
+} from "./src/shared/open-target.js";
+export type {
+  FileSource,
+  OpenTarget,
+  SessionMode,
+} from "./src/shared/open-target.js";
 
 export const tunnelIdentitySchema = z
   .object({
@@ -202,6 +188,7 @@ export const sessionInfoSchema = z
     name: z.string(),
     mode: sessionModeSchema,
     url: z.string(),
+    token: z.string().min(1),
     transport: z.enum(["tunnel", "loopback"]),
     startedAt: z.number().int(),
     warning: z.string().nullable(),

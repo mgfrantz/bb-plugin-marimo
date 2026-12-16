@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_copyToClipboard,
+  useBbNavigate,
+} from "@get-bb/plugin-sdk/app";
+import { toast } from "sonner";
 import type { OpenTarget, SessionMode } from "../../contract.js";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -107,7 +111,7 @@ export function MarimoPane({
           disabled={session === null}
           aria-label="Reload pane"
         >
-          <Icon name="RefreshCw" className="size-4" />
+          <Icon name="ArrowReloadHorizontal" className="size-4" />
         </Button>
         <Button
           type="button"
@@ -119,6 +123,29 @@ export function MarimoPane({
           aria-label="Restart Marimo server"
         >
           <Icon name="RotateCcw" className="size-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2"
+          onClick={() => {
+            if (session === null) return;
+            void experimental_copyToClipboard({ text: session.token }).then(
+              (copied) => {
+                if (copied) {
+                  toast.success("Copied access token");
+                } else {
+                  toast.error("Could not copy access token");
+                }
+              },
+            );
+          }}
+          disabled={session === null}
+          aria-label="Copy access token"
+        >
+          <Icon name="marimo/copy" className="size-4" />
+          <span>Copy token</span>
         </Button>
         <Button
           type="button"
@@ -158,7 +185,7 @@ export function MarimoPane({
       <div className="relative min-h-0 flex-1 bg-background">
         {status === "loading" ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
-            <Icon name="Loader2" className="size-5 animate-spin" />
+            <Icon name="ArrowReloadHorizontal" className="size-5 animate-spin" />
             <div>
               <div className="text-foreground">Starting Marimo…</div>
               <div className="mt-1">
@@ -173,7 +200,7 @@ export function MarimoPane({
             role="alert"
             className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
           >
-            <Icon name="AlertTriangle" className="size-5 text-muted-foreground" />
+            <Icon name="Limitation" className="size-5 text-muted-foreground" />
             <div className="max-w-md">
               <div className="text-sm font-medium">Could not start Marimo</div>
               <div className="mt-1 break-words text-sm text-muted-foreground">
@@ -188,7 +215,7 @@ export function MarimoPane({
 
         {status === "stopped" ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <Icon name="BookOpen" className="size-5 text-muted-foreground" />
+            <Icon name="marimo/notebook" className="size-5 text-muted-foreground" />
             <div className="text-sm text-muted-foreground">
               Marimo server is stopped.
             </div>

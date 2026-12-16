@@ -13,9 +13,9 @@ file is saved through Marimo's code mode.
 ## Tools
 
 - `marimo_sessions` — list active sessions (`id`, mode, path, machine).
-- `marimo_open` — start or reuse a session and show it in the user's pane.
-  Accepts a workspace-relative or absolute path and `mode: "edit"` (default)
-  or `"run"` (read-only dashboard).
+- `marimo_open` — start or reuse a session and show it in the right side panel
+  of the user's current thread. Accepts a workspace-relative or absolute path
+  and `mode: "edit"` (default) or `"run"` (read-only dashboard).
 - `marimo_execute` — run Python in a live **edit** session's kernel through
   `marimo._code_mode`. Omit `sessionId` when the current workspace has one
   edit session, or pass `path` to open it in Edit mode if needed.
@@ -35,7 +35,8 @@ bb marimo stop --session <id>
 
 1. Run `marimo_sessions` (or `bb marimo sessions`) before touching a notebook.
 2. If no edit session matches, call `marimo_open` with the notebook path. It
-   shows the notebook in the user's pane. Wait for the user's pane to connect;
+   opens the notebook in the thread's right side panel beside the chat. Wait
+   for the user's pane to connect;
    `marimo_execute` waits up to 10 seconds by default (pass `waitSeconds` or
    `--wait` to adjust).
 3. Inspect cells, edit cells, and run cells via `marimo_execute`. Do **not**

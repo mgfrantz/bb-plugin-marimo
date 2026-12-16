@@ -13,15 +13,12 @@ def _():
 
 @app.cell
 def _(mo):
-    mo.md(
-        """
-        # Hello from Marimo in BB
+    mo.md("""
+    # Hello from Marimo in BB
 
-        Edit this cell, run it, and switch the pane to **App** mode to see the
-        dashboard presentation.
-        """
-    )
-    return
+    Edit this cell, run it, and switch the pane to **App** mode to see the
+    dashboard presentation.
+    """)
 
 
 @app.cell
@@ -34,7 +31,6 @@ def _(mo):
 @app.cell
 def _(mo, slider):
     mo.md(f"**Selected:** {slider.value} — squared: {slider.value ** 2}")
-    return
 
 
 if __name__ == "__main__":

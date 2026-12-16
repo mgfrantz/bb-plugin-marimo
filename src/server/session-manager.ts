@@ -203,6 +203,7 @@ export class MarimoSessionManager {
       name: session.name,
       mode: session.mode,
       url: session.url,
+      token: session.token,
       transport: session.transport,
       startedAt: session.startedAt,
       warning: session.warning,

@@ -17,7 +17,11 @@
     "name": "Marimo",
     "description": "Open, edit, and present Marimo notebooks in a BB pane, with live agent tools for collaborative cell editing.",
     "branding": {
-      "icon": "BookOpen"
+      "icon": "./assets/notebook.svg",
+      "experimental_icons": {
+        "notebook": "./assets/notebook.svg",
+        "copy": "./assets/copy.svg"
+      }
     },
     "server": "./server.ts",
     "app": "./app.tsx",
